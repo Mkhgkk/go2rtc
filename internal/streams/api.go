@@ -17,7 +17,7 @@ func apiStreams(w http.ResponseWriter, r *http.Request) {
 	src := query.Get("src")
 
 	// without source - return all streams list
-	if src == "" && r.Method != "POST" {
+	if src == "" && r.Method != "POST" && r.Method != "PUT" && r.Method != "DELETE" {
 		api.ResponseJSON(w, streams)
 		return
 	}
@@ -49,15 +49,30 @@ func apiStreams(w http.ResponseWriter, r *http.Request) {
 	case "PUT":
 		name := query.Get("name")
 		if name == "" {
-			name = src
+			http.Error(w, "api: name required", http.StatusBadRequest)
+			return
 		}
 
-		if _, err := New(name, query["src"]...); err != nil {
+		// Filter out empty sources
+		sources := make([]string, 0, len(query["src"]))
+		for _, s := range query["src"] {
+			if s != "" {
+				sources = append(sources, s)
+			}
+		}
+
+		if _, err := New(name, sources...); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 
-		if err := app.PatchConfig([]string{"streams", name}, query["src"]); err != nil {
+		// Use empty string for empty sources to get "stream:" instead of "stream: []"
+		var configValue any = sources
+		if len(sources) == 0 {
+			configValue = ""
+		}
+
+		if err := app.PatchConfig([]string{"streams", name}, configValue); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 		}
 
